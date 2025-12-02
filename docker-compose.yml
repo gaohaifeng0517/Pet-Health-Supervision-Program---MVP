@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  # PostgreSQL数据库
+  postgres:
+    image: postgres:15
+    container_name: pet_butler_db
+    environment:
+      POSTGRES_DB: pet_butler
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - pet_butler_network
+
+  # 后端API服务
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: pet_butler_backend
+    environment:
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD:-postgres}@postgres:5432/pet_butler
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
+      AI_MODEL: ${AI_MODEL:-qwen-turbo}
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-key-change-in-production}
+      JWT_EXPIRE_HOURS: 168
+      API_HOST: 0.0.0.0
+      API_PORT: 3000
+      DEBUG: ${DEBUG:-false}
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - pet_butler_network
+    volumes:
+      - ./server:/app
+      - /app/__pycache__
+
+  # 前端H5应用
+  frontend:
+    build:
+      context: ./uniapp
+      dockerfile: Dockerfile
+    container_name: pet_butler_frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - pet_butler_network
+
+networks:
+  pet_butler_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
